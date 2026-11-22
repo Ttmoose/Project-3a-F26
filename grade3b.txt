@@ -1,0 +1,42 @@
+COMP 371 Project 3b – Team 8
+
+Repository: Team_8
+Commit reviewed: 6dc0a6afc67fa42a2b7f2ac25bccc8c80fc8f806 (6dc0a6a)
+Branch: main
+Working-tree status: clean
+Submission status: Provisional (no p3b tag found; evaluated commit 6dc0a6a on main; pending Sakai submission hash verification)
+
+1. Variable: 1/1
+- Evidence: behaviors.scala line 36 retrieves variable via store.getOrElse(name, throw NoSuchFieldException(name)).
+- Issues: None.
+
+2. Assignment: 1/1
+- Evidence: behaviors.scala lines 43-46 evaluates RHS, updates store, and returns Void (Num(0)).
+- Issues: None.
+
+3. Conditional: 0.5/0.5
+- Evidence: behaviors.scala lines 49-51 evaluates guard and selects branch based on numeric(store)(guard) != 0, returning the branch value.
+- Issues: None.
+
+4. Loop: 0.5/0.5
+- Evidence: behaviors.scala lines 52-55 re-evaluates guard before each iteration, updates store, and returns Void.
+- Issues: None.
+
+5. Block: 1/1
+- Evidence: behaviors.scala lines 56-59 executes statements via foldLeft, returning the last statement's value or Void.
+- Issues: None.
+
+6. Testing: 2/2
+- Tests inspected: TestEvaluation.scala (13 tests), TestMiniJS.scala (14 tests), TestCombinatorParser.scala, Test.scala.
+- Test command and actual results: `sbt test` -> 37 tests run, 37 succeeded, 0 failed. Exit code 0.
+- Coverage strengths: Excellent coverage of all constructs, error values, failed RHS atomicity, and explicit tests for REPL session persistence and failure handling.
+- Missing or weak tests: None.
+
+7. REPL Integration: 1/1
+- Evidence: Calculator.scala maintains persistent memory store, prints Memory: before initial prompt, prints evaluation result wrapped in Try, and prints updated Memory: after each evaluation. All 4 handout examples pass.
+- Issues: None.
+
+TOTAL: 7/7
+
+Overall feedback:
+- High-quality, polished implementation across all requirements, with thorough test coverage including explicit REPL persistence testing.
