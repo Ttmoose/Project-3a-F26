@@ -24,25 +24,34 @@ trait ExprParser[Result] extends JavaTokenParsers:
   def term: Parser[Result] =
     factor ~ rep(("*" | "/" | "%") ~ factor) ^^ onTerm
 
-  /** factor ::= ident | number | "+" factor | "-" factor | "(" expr ")" */
+  /** factor ::= ident { "." ident }* | number | "+" factor | "-" factor |
+    *            "(" expr ")" | struct
+    */
   def factor: Parser[Result] =
-    ident ^^ onIdent
+    ident ~ rep("." ~> ident) ^^ onSelect
     | number ^^ onNumber
     | "+" ~> factor ^^ onPlusFactor
     | "-" ~> factor ^^ onMinusFactor
     | "(" ~> expr <~ ")" ^^ onParenExpr
+    | struct
+
+  /** struct ::= "{" "}" | "{" field { "," field }* "}"
+    * field  ::= ident ":" expr
+    */
+  def struct: Parser[Result] =
+    "{" ~> repsep(ident ~ (":" ~> expr), ",") <~ "}" ^^ onStruct
 
   /** statement ::= block | conditional | loop | assignment | expr ";" */
   def statement: Parser[Result] =
-    block
-    | conditional
+    conditional
     | loop
     | assignment
     | expr <~ ";" ^^ onExprStatement
+    | block
 
-  /** assignment ::= ident "=" expr ";" */
+  /** assignment ::= ident { "." ident }* "=" expr ";" */
   def assignment: Parser[Result] =
-    ident ~ ("=" ~> expr) <~ ";" ^^ onAssignment
+    (ident ~ rep("." ~> ident)) ~ ("=" ~> expr) <~ ";" ^^ onAssignment
 
   /** conditional ::= "if" "(" expr ")" block [ "else" ( conditional | block ) ] */
   def conditional: Parser[Result] =
@@ -63,11 +72,13 @@ trait ExprParser[Result] extends JavaTokenParsers:
   def onExpr: Result ~ List[String ~ Result] => Result
   def onTerm: Result ~ List[String ~ Result] => Result
   def onIdent: String => Result
+  def onSelect: String ~ List[String] => Result
   def onNumber: String => Result
   def onPlusFactor: Result => Result
   def onMinusFactor: Result => Result
   def onParenExpr: Result => Result
-  def onAssignment: String ~ Result => Result
+  def onStruct: List[String ~ Result] => Result
+  def onAssignment: (String ~ List[String]) ~ Result => Result
   def onConditional: (Result ~ Result) ~ Option[Result] => Result
   def onLoop: Result ~ Result => Result
   def onBlock: List[Result] => Result

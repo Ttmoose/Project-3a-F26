@@ -7,6 +7,14 @@ import Expr.*
 /** A value produced at run time by a MiniJS program. */
 enum Value derives CanEqual:
   case Num(value: Int)
+  case Ins(fields: mutable.Map[String, Value])
+
+  override def toString: String = this match
+    case Num(value) => s"Num($value)"
+    case Ins(fields) =>
+      fields.iterator
+        .map((name, value) => s"$name -> $value")
+        .mkString("Ins(Map(", ", ", "))")
 
 object behaviors:
 
@@ -23,6 +31,19 @@ object behaviors:
   private def numeric(store: Store)(e: Expr): Int =
     interpret(store)(e) match
       case Num(value) => value
+      case Ins(_) => throw IllegalArgumentException("A structure cannot be used as a number")
+
+  private def truthy(value: Value): Boolean = value match
+    case Num(value) => value != 0
+    case Ins(_)     => true
+
+  private def selectField(value: Value, name: String): Value = value match
+    case Ins(fields) => fields.getOrElse(name, throw NoSuchFieldException(name))
+    case Num(_)      => throw IllegalArgumentException(s"Cannot select field '$name' from a number")
+
+  private def pathExpr(names: List[String]): Expr = names match
+    case first :: rest => rest.foldLeft[Expr](Variable(first))(Select.apply)
+    case Nil           => throw IllegalArgumentException("An assignment target cannot be empty")
 
   /**
    * Interprets an expression in the supplied store.
@@ -40,17 +61,33 @@ object behaviors:
     case Times(l, r) => Num(numeric(store)(l) * numeric(store)(r))
     case Div(l, r)   => Num(numeric(store)(l) / numeric(store)(r))
     case Mod(l, r)   => Num(numeric(store)(l) % numeric(store)(r))
-    case Assign(Variable(name), right) =>
-      val value = interpret(store)(right)
-      store.update(name, value)
+    case Struct(fields) =>
+      val instance = emptyStore()
+      fields.foreach: (name, expression) =>
+        instance.update(name, interpret(store)(expression))
+      Ins(instance)
+    case Select(target, field) =>
+      selectField(interpret(store)(target), field)
+    case Assign(name :: Nil, right) =>
+      store.update(name, interpret(store)(right))
       Void
-    case Assign(left, _) =>
-      throw IllegalArgumentException(s"Cannot assign to $left")
+    case Assign(root :: selectors, right) =>
+      val parent = selectors.init.foldLeft(
+        store.getOrElse(root, throw NoSuchFieldException(root))
+      )(selectField)
+      parent match
+        case Ins(fields) =>
+          fields.update(selectors.last, interpret(store)(right))
+          Void
+        case Num(_) =>
+          throw IllegalArgumentException(s"Cannot assign field '${selectors.last}' on a number")
+    case Assign(Nil, _) =>
+      throw IllegalArgumentException("An assignment target cannot be empty")
     case Cond(guard, thenBranch, elseBranch) =>
-      if numeric(store)(guard) != 0 then interpret(store)(thenBranch)
+      if truthy(interpret(store)(guard)) then interpret(store)(thenBranch)
       else interpret(store)(elseBranch)
     case Loop(guard, body) =>
-      while numeric(store)(guard) != 0 do
+      while truthy(interpret(store)(guard)) do
         interpret(store)(body): Unit
       Void
     case Block(statements) =>
@@ -72,10 +109,12 @@ object behaviors:
     case Times(l, r)       => 1 + size(l) + size(r)
     case Div(l, r)         => 1 + size(l) + size(r)
     case Mod(l, r)         => 1 + size(l) + size(r)
+    case Struct(fields)    => 1 + fields.values.map(size).sum
+    case Select(t, _)      => 1 + size(t)
     case Block(statements) => 1 + statements.map(size).sum
     case Cond(g, t, el)    => 1 + size(g) + size(t) + size(el)
     case Loop(g, b)        => 1 + size(g) + size(b)
-    case Assign(l, r)      => 1 + size(l) + size(r)
+    case Assign(names, r)  => 1 + names.size + size(r)
 
   def height(e: Expr): Int = e match
     case Constant(_)       => 1
@@ -86,12 +125,14 @@ object behaviors:
     case Times(l, r)       => 1 + math.max(height(l), height(r))
     case Div(l, r)         => 1 + math.max(height(l), height(r))
     case Mod(l, r)         => 1 + math.max(height(l), height(r))
+    case Struct(fields)    => 1 + (if fields.isEmpty then 0 else fields.values.map(height).max)
+    case Select(t, _)      => 1 + height(t)
     case Block(statements) => 1 + (if statements.isEmpty then 0 else statements.map(height).max)
     case Cond(g, t, el)    => 1 + math.max(height(g), math.max(height(t), height(el)))
     case Loop(g, b)        => 1 + math.max(height(g), height(b))
-    case Assign(l, r)      => 1 + math.max(height(l), height(r))
+    case Assign(names, r)  => 1 + math.max(names.size, height(r))
 
-  import org.json4s.JsonAST.JValue
+  import org.json4s.JsonAST.{JString, JValue}
   import org.json4s.JsonDSL.*
 
   def toJson(e: Expr): JValue = e match
@@ -103,10 +144,12 @@ object behaviors:
     case Times(l, r)       => e.productPrefix -> List(toJson(l), toJson(r))
     case Div(l, r)         => e.productPrefix -> List(toJson(l), toJson(r))
     case Mod(l, r)         => e.productPrefix -> List(toJson(l), toJson(r))
+    case Struct(fields)    => e.productPrefix -> fields.view.mapValues(toJson).toMap
+    case Select(t, field)  => e.productPrefix -> List(toJson(t), JString(field))
     case Block(statements) => e.productPrefix -> statements.map(toJson)
     case Cond(g, t, el)    => e.productPrefix -> List(toJson(g), toJson(t), toJson(el))
     case Loop(g, b)        => e.productPrefix -> List(toJson(g), toJson(b))
-    case Assign(l, r)      => e.productPrefix -> List(toJson(l), toJson(r))
+    case Assign(names, r)  => e.productPrefix -> List(toJson(pathExpr(names)), toJson(r))
 
   def toInfix(e: Expr): String = e match
     case Constant(c)    => c.toString
@@ -117,6 +160,13 @@ object behaviors:
     case Times(l, r)    => s"(${toInfix(l)} * ${toInfix(r)})"
     case Div(l, r)      => s"(${toInfix(l)} / ${toInfix(r)})"
     case Mod(l, r)      => s"(${toInfix(l)} % ${toInfix(r)})"
+    case Struct(fields) =>
+      if fields.isEmpty then "{}"
+      else
+        fields.iterator
+          .map((name, value) => s"$name: ${toInfix(value)}")
+          .mkString("{ ", ", ", " }")
+    case Select(target, field) => s"${toInfix(target)}.$field"
     case other          => toUnparsed(other)
 
   private def indent(depth: Int): String = "  " * depth
@@ -163,8 +213,8 @@ object behaviors:
       val footer = s"${indent(depth)}}"
       s"$header$bodyWithNl$footer"
 
-    case Assign(left, right) =>
-      s"${indent(depth)}${toInfix(left)} = ${toInfix(right)};"
+    case Assign(names, right) =>
+      s"${indent(depth)}${names.mkString(".")} = ${toInfix(right)};"
 
     case expr =>
       s"${indent(depth)}${toInfix(expr)};"

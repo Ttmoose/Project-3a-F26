@@ -1,6 +1,7 @@
 package edu.luc.cs.laufer.cs371.expressions
 
 import Expr.*
+import scala.collection.immutable.ListMap
 
 object ASTBuilder extends ExprParser[Expr]:
 
@@ -21,6 +22,9 @@ object ASTBuilder extends ExprParser[Expr]:
 
   override def onIdent: String => Expr = Variable.apply
 
+  override def onSelect: String ~ List[String] => Expr =
+    case name ~ fields => fields.foldLeft[Expr](Variable(name))(Select.apply)
+
   override def onNumber: String => Expr = Constant.apply compose (_.toInt)
 
   override def onPlusFactor: Expr => Expr = identity
@@ -29,8 +33,13 @@ object ASTBuilder extends ExprParser[Expr]:
 
   override def onParenExpr: Expr => Expr = identity
 
-  override def onAssignment: String ~ Expr => Expr =
-    case name ~ e => Assign(Variable(name), e)
+  override def onStruct: List[String ~ Expr] => Expr = fields =>
+    Struct(fields.foldLeft(ListMap.empty[String, Expr]):
+      case (result, name ~ value) => result.updated(name, value)
+    )
+
+  override def onAssignment: (String ~ List[String]) ~ Expr => Expr =
+    case name ~ fields ~ e => Assign(name :: fields, e)
 
   override def onConditional: (Expr ~ Expr) ~ Option[Expr] => Expr =
     case guard ~ thenB ~ elseB => Cond(guard, thenB, elseB.getOrElse(Block(Nil)))

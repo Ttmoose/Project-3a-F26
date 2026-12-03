@@ -10,10 +10,12 @@ enum Expr derives CanEqual:
   case Times(left: Expr, right: Expr)
   case Div(left: Expr, right: Expr)
   case Mod(left: Expr, right: Expr)
+  case Struct(fields: Map[String, Expr])
+  case Select(target: Expr, field: String)
   case Block(statements: List[Expr])
   case Cond(guard: Expr, thenBranch: Expr, elseBranch: Expr)
   case Loop(guard: Expr, body: Expr)
-  case Assign(left: Expr, right: Expr)
+  case Assign(names: List[String], right: Expr)
 
   override def toString: String = this match
     case Expr.Constant(c)   => s"Constant($c)"
@@ -24,10 +26,22 @@ enum Expr derives CanEqual:
     case Expr.Times(l, r)   => s"Times($l, $r)"
     case Expr.Div(l, r)     => s"Div($l, $r)"
     case Expr.Mod(l, r)     => s"Mod($l, $r)"
+    case Expr.Struct(fs)    => s"Struct(${fs.mkString(", ")})"
+    case Expr.Select(t, f)  => s"Select($t, $f)"
     case Expr.Block(ss)     => s"Block(${ss.mkString(", ")})"
     case Expr.Cond(g, t, e) => s"Cond($g, $t, $e)"
     case Expr.Loop(g, b)    => s"Loop($g, $b)"
-    case Expr.Assign(l, r)  => s"Assign($l, $r)"
+    case Expr.Assign(ns, r) => s"Assign(${ns.mkString("List(", ", ", ")")}, $r)"
 
 object Expr:
   def block(statements: Expr*): Block = Block(statements.toList)
+
+  /** Compatibility constructor for clients that build assignment targets as expressions. */
+  object Assign:
+    def apply(left: Expr, right: Expr): Expr =
+      def names(target: Expr): List[String] = target match
+        case Variable(name)       => List(name)
+        case Select(parent, name) => names(parent) :+ name
+        case other => throw IllegalArgumentException(s"Cannot assign to $other")
+
+      Assign(names(left), right)
