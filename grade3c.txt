@@ -1,0 +1,38 @@
+COMP 371 Project 3c – Team 8
+
+Repository: Team_8
+Commit reviewed: 6dbb1bdba1e02c56747bb9edfa5ca3e02ceeeb5a (6dbb1bd)
+Branch: main
+Working-tree status: clean
+Submission status: Provisional (no p3c tag found; evaluated commit 6dbb1bd on main; pending Sakai submission hash verification)
+
+1. Structure creation: 1/1
+- Evidence: ast.scala line 13 and ASTBuilder.scala lines 36-39 build Expr.Struct with ListMap; behaviors.scala lines 8-17 and 64-68 create Value.Ins(mutable.LinkedHashMap) and format `Ins(Map(...))`.
+- Issues: None.
+
+2. Field selection: 1/1
+- Evidence: ast.scala line 14 and ASTBuilder.scala lines 25-26 build nested Select nodes; behaviors.scala lines 40-42 and 69-70 handle single/chained selection and throw NoSuchFieldException or IllegalArgumentException on missing fields or numbers.
+- Issues: None.
+
+3. Assignment to existing field: 1/1
+- Evidence: behaviors.scala lines 71-83 resolve `root` and `selectors.init` before evaluating RHS, update `fields`, and return Void (Num(0)).
+- Issues: None.
+
+4. Addition of a new field: 1/1
+- Evidence: behaviors.scala lines 78-81 call `fields.update(selectors.last, ...)` to add new fields at top or nested levels.
+- Issues: None.
+
+5. Testing: 1.75/2
+- Tests inspected: TestStructures.scala (8 tests), TestEvaluation.scala (13 tests), TestMiniJS.scala (15 tests), TestExprParser.scala, Main.scala.
+- Test command and actual results: `sbt test` -> 45 tests run, 45 succeeded, 0 failed across 5 suites. Exit code 0.
+- Coverage strengths: Tests AST construction, evaluation, field selection/updates/additions, aliasing, linked-list traversal, invalid field operations, unparser/JSON round-trips, and REPL structure persistence.
+- Missing or weak tests: Minor coverage gaps (-0.25): no dedicated test asserting empty-structure evaluation (`r = {};`), no test for the nested-records handout example (`r.course1 = {}; ...`), no test for assigning below a missing intermediate field (`x.a.b = 1;`), and no test for arithmetic on structures (`x + 1;`).
+
+6. REPL integration: 1/1
+- Evidence: Calculator.scala lines 11-94 maintain persistent `memory` with JLine/stdin multiline support, print `Map(...)` and `Ins(Map(...))`, and handle `{ a: 1 };` and `{};` cleanly because `block` follows `expr <~ ";"` in ExprParser.scala lines 45-50. REPL structure persistence verified in TestStructures.
+- Issues: None (minor: `Value.Ins.toString` has no cycle guard).
+
+TOTAL: 6.75/7
+
+Overall feedback:
+- Clean, well-structured Project 3c implementation with strong REPL support; adding tests for empty-struct evaluation, nested records, missing intermediate field assignments, and structure arithmetic errors would round out the suite. Note: Grade is provisional pending confirmation of the p3c tag/Sakai submission hash.
